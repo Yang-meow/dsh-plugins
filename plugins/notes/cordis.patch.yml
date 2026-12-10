@@ -1,4 +1,7 @@
-# 笔记目录默认 ~/Documents/Notes；改成你的笔记目录（如云盘同步目录）后重新安装。
+# notesDir 支持 ~ 开头（换机时 ~ 自动指向当前用户主目录）。
+# 改成你的坚果云同步目录后重新安装。
 - insert:
     - id: notes
       name: '@local/notes'
+      config:
+        notesDir: '~/Nutstore Files/我的坚果云/Notes'

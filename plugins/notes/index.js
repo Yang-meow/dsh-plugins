@@ -21,9 +21,11 @@ function defaultNotesDir() {
 }
 
 function resolveStore(config) {
-  const dir = config && typeof config.notesDir === 'string' && config.notesDir
+  let dir = config && typeof config.notesDir === 'string' && config.notesDir
     ? config.notesDir
     : defaultNotesDir()
+  if (dir === '~') dir = os.homedir()
+  else if (dir.startsWith('~/')) dir = path.join(os.homedir(), dir.slice(2))
   return path.resolve(dir)
 }
 
