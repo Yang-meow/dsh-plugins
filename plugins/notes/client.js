@@ -128,6 +128,59 @@ window.__ModuleLoader__.load({
 
     const border = '1px solid rgba(128,128,128,0.22)'
 
+    function buildTree(notebooks) {
+      const root = { name: '', path: '', noteCount: 0, children: new Map() }
+      for (const nb of notebooks) {
+        const parts = nb.path.split('/')
+        let node = root
+        let acc = ''
+        for (const part of parts) {
+          acc = acc ? acc + '/' + part : part
+          if (!node.children.has(part)) {
+            node.children.set(part, { name: part, path: acc, noteCount: 0, children: new Map() })
+          }
+          node = node.children.get(part)
+        }
+        node.noteCount = nb.noteCount
+      }
+      return root
+    }
+
+    function parentPaths(notebooks) {
+      const parents = new Set()
+      for (const nb of notebooks) {
+        const parts = nb.path.split('/')
+        for (let i = 1; i < parts.length; i++) parents.add(parts.slice(0, i).join('/'))
+      }
+      return parents
+    }
+
+    function renderTree(node, depth, expanded, selected, onSelect, onToggle) {
+      const rows = []
+      for (const [name, child] of node.children) {
+        const hasChildren = child.children.size > 0
+        const isOpen = expanded.has(child.path)
+        const isSel = selected === child.path
+        const onName = () => {
+          if (child.noteCount > 0) onSelect(child.path)
+          else if (hasChildren) onToggle(child.path)
+        }
+        rows.push(h('div', {
+          key: child.path,
+          style: { display: 'flex', alignItems: 'center', gap: 2, padding: '3px 4px', paddingLeft: 6 + depth * 14, cursor: 'pointer', borderRadius: 5, background: isSel ? 'rgba(128,128,128,0.16)' : 'transparent', fontSize: 13 },
+          onClick: onName,
+        },
+          hasChildren
+            ? h('span', { onClick: e => { e.stopPropagation(); onToggle(child.path) }, style: { width: 14, flexShrink: 0, textAlign: 'center', opacity: 0.7 } }, isOpen ? '▾' : '▸')
+            : h('span', { style: { width: 14, flexShrink: 0 } }, ''),
+          h('span', { style: { flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, name),
+          child.noteCount > 0 ? h('span', { style: { fontSize: 11, opacity: 0.5, flexShrink: 0 } }, child.noteCount) : null,
+        ))
+        if (hasChildren && isOpen) rows.push(...renderTree(child, depth + 1, expanded, selected, onSelect, onToggle))
+      }
+      return rows
+    }
+
     function NotesBody() {
       const [notebooks, setNotebooks] = useState([])
       const [notebook, setNotebook] = useState('')
@@ -137,12 +190,20 @@ window.__ModuleLoader__.load({
       const [draft, setDraft] = useState(null)        // { path, title, body, notebook }
       const [loading, setLoading] = useState(false)
       const [error, setError] = useState('')
+      const [expanded, setExpanded] = useState(new Set())
+
+      const toggleExpand = useCallback((p) => {
+        setExpanded(prev => { const next = new Set(prev); if (next.has(p)) next.delete(p); else next.add(p); return next })
+      }, [])
 
       const loadNotebooks = useCallback(async (keepSel) => {
         try {
           const nbs = await getJSON('/api/notes/notebooks')
           setNotebooks(nbs)
-          if (!keepSel && nbs.length) setNotebook(nbs[0].path)
+          if (!keepSel) {
+            setExpanded(parentPaths(nbs))
+            if (nbs.length) setNotebook(nbs[0].path)
+          }
         } catch (e) { setError(String(e && e.message ? e.message : e)) }
       }, [])
 
@@ -231,12 +292,15 @@ window.__ModuleLoader__.load({
         finally { setLoading(false) }
       }, [loadNotebooks])
 
-      const select = h('select', {
-        value: notebook, onChange: e => setNotebook(e.target.value), className: 'lnn-input',
-        style: { marginBottom: 6 },
-      },
-        h('option', { value: '' }, '全部笔记'),
-        ...notebooks.map(nb => h('option', { value: nb.path }, `${nb.path} (${nb.noteCount})`)),
+      const treeEl = h('div', { style: { maxHeight: 220, overflowY: 'auto', marginBottom: 6 } },
+        h('div', {
+          onClick: () => setNotebook(''),
+          style: { display: 'flex', alignItems: 'center', gap: 2, padding: '3px 4px', cursor: 'pointer', borderRadius: 5, background: notebook === '' ? 'rgba(128,128,128,0.16)' : 'transparent', fontSize: 13 },
+        },
+          h('span', { style: { width: 14, flexShrink: 0 } }, ''),
+          h('span', { style: { flex: 1 } }, '全部笔记'),
+        ),
+        ...renderTree(buildTree(notebooks), 0, expanded, notebook, setNotebook, toggleExpand),
       )
 
       let content
@@ -298,7 +362,7 @@ window.__ModuleLoader__.load({
       return h('div', { style: { display: 'flex', flexDirection: 'column', height: '100%', padding: 10, boxSizing: 'border-box', gap: 4, overflow: 'hidden' } },
         h('style', null, CSS),
         h('div', { style: { fontSize: 13, fontWeight: 600, marginBottom: 4 } }, '笔记'),
-        select,
+        treeEl,
         h('div', { style: { display: 'flex', gap: 6, marginBottom: 6 } },
           h('button', { className: 'lnn-btn', onClick: startNew, style: { flex: 1 } }, '＋ 新建笔记'),
           h('button', { className: 'lnn-btn', onClick: addNotebook }, '＋ 笔记本'),
@@ -318,7 +382,7 @@ window.__ModuleLoader__.load({
           multiple: false,
           priority: 'extension',
           title: () => '笔记',
-          guide: [{ id: 'notes', order: 10, title: () => '笔记', description: () => '浏览本地 Leanote 笔记库' }],
+          guide: [{ id: 'notes', order: 10, title: () => '笔记', description: () => '浏览本地 Markdown 笔记库' }],
         }), 'notes.type')
 
         ctx.effect(() => ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register(
