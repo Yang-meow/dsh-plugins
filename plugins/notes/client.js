@@ -222,6 +222,7 @@ window.__ModuleLoader__.load({
       const [editView, setEditView] = useState('edit')
       const [showHelp, setShowHelp] = useState(false)
       const bodyRef = useRef(null)
+      const [sortBy, setSortBy] = useState('title')
 
       const applyFormat = useCallback((item) => {
         if (!draft) return
@@ -259,11 +260,11 @@ window.__ModuleLoader__.load({
         setLoading(true)
         setError('')
         try {
-          const r = await getJSON('/api/notes/notes?notebook=' + encodeURIComponent(nb))
+          const r = await getJSON('/api/notes/notes?notebook=' + encodeURIComponent(nb) + '&sort=' + encodeURIComponent(sortBy))
           setNotes(r)
         } catch (e) { setError(String(e && e.message ? e.message : e)) }
         finally { setLoading(false) }
-      }, [])
+      }, [sortBy])
 
       useEffect(() => {
         setNote(null)
@@ -417,10 +418,20 @@ window.__ModuleLoader__.load({
           key: n.path, onClick: () => openNote(n.path), className: 'lnn-note-item',
         },
           h('div', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, n.title),
-          h('div', { style: { fontSize: 11, opacity: 0.6, marginTop: 2 } }, n.updated || ''),
+          h('div', { style: { fontSize: 11, opacity: 0.6, marginTop: 2 } }, (n.updated || '').slice(0, 10)),
         ))
-        content = h('div', { style: { flex: 1, overflow: 'auto', minHeight: 0 } },
-          h('div', { style: { fontSize: 12, opacity: 0.6, padding: '4px 2px' } }, notes.length ? `${notes.length} 篇笔记` : (notebook ? '无笔记，点上方「新建笔记」' : '选择一个笔记本')),
+        content = h('div', { style: { flex: 1, overflow: 'auto', minHeight: 0, display: 'flex', flexDirection: 'column' } },
+          h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: '4px 2px' } },
+            h('div', { style: { fontSize: 12, opacity: 0.6, flex: 1 } }, notes.length ? `${notes.length} 篇笔记` : (notebook ? '无笔记，点上方「新建笔记」' : '选择一个笔记本')),
+            h('select', {
+              className: 'lnn-input', value: sortBy, onChange: e => setSortBy(e.target.value),
+              style: { width: 'auto', padding: '2px 6px', fontSize: 12, flexShrink: 0 },
+            },
+              h('option', { value: 'title' }, '按标题'),
+              h('option', { value: 'updated' }, '按更新时间'),
+              h('option', { value: 'created' }, '按创建时间'),
+            ),
+          ),
           rows,
         )
       }

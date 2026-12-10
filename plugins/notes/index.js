@@ -154,20 +154,28 @@ function listNotebooks(root) {
     .map(d => ({ path: d, noteCount: counts.get(d) || 0 }))
 }
 
-function listNotes(root, notebook) {
+function listNotes(root, notebook, sort = 'title') {
   let rels = walkMd(root).filter(r => !isExcludedDir(path.dirname(r)))
   if (notebook) rels = rels.filter(r => path.dirname(r) === notebook)
-  rels.sort((a, b) => a.localeCompare(b))
-  return rels.map(rel => {
+  const rows = rels.map(rel => {
     let updated = null
+    let created = null
     let title = titleOf(rel)
     try {
       const { meta } = parseNote(fs.readFileSync(path.join(root, rel), 'utf8'))
       if (meta.title) title = String(meta.title)
-      if (meta.updated) updated = String(meta.updated).slice(0, 10)
+      if (meta.updated) updated = String(meta.updated)
+      if (meta.created) created = String(meta.created)
     } catch { /* keep filename title */ }
-    return { title, path: rel, updated }
+    return { title, path: rel, updated, created }
   })
+  const sorters = {
+    title: (a, b) => a.title.localeCompare(b.title, 'zh'),
+    updated: (a, b) => String(b.updated || '').localeCompare(String(a.updated || '')),
+    created: (a, b) => String(b.created || '').localeCompare(String(a.created || '')),
+  }
+  rows.sort(sorters[sort] || sorters.title)
+  return rows
 }
 
 function readNote(root, rel) {
@@ -329,7 +337,7 @@ export function apply(ctx, config) {
       const rows = listNotes(root, notebook)
       if (rows.length === 0) return notebook ? `No notes in notebook "${notebook}"` : 'No notes found'
       const shown = rows.slice(0, limit)
-      const lines = shown.map(r => `  [${r.title}] ${r.path}${r.updated ? `  (${r.updated})` : ''}`)
+      const lines = shown.map(r => `  [${r.title}] ${r.path}${r.updated ? `  (${String(r.updated).slice(0, 10)})` : ''}`)
       const more = rows.length > limit ? `\n  …and ${rows.length - limit} more` : ''
       return `${rows.length} notes${notebook ? ` in "${notebook}"` : ''}:\n${lines.join('\n')}${more}`
     })
@@ -468,7 +476,8 @@ export function apply(ctx, config) {
         resource: async (request) => {
           const url = new URL(request.url)
           const notebook = url.searchParams.get('notebook')
-          return jsonResponse(listNotes(root, notebook ? notebook.replace(/^\/+|\/+$/g, '') : null))
+          const sort = url.searchParams.get('sort') || 'title'
+          return jsonResponse(listNotes(root, notebook ? notebook.replace(/^\/+|\/+$/g, '') : null, sort))
         },
       }),
       ctx.webServer.register({
