@@ -8,7 +8,7 @@ window.__ModuleLoader__.load({
   factory(require) {
     const React = require('react')
     const h = React.createElement
-    const { useState, useEffect, useCallback } = React
+    const { useState, useEffect, useCallback, useRef } = React
 
     async function getJSON(url) {
       const res = await fetch(url)
@@ -124,9 +124,32 @@ window.__ModuleLoader__.load({
 .lnn-input { width: 100%; box-sizing: border-box; padding: 6px 8px; border-radius: 6px; border: 1px solid rgba(128,128,128,0.25); background: transparent; color: inherit; font-size: 13px; font-family: inherit; }
 .lnn-btn { border: 1px solid rgba(128,128,128,0.25); background: transparent; color: inherit; border-radius: 6px; padding: 4px 12px; cursor: pointer; font-size: 12px; }
 .lnn-btn:hover { background: rgba(128,128,128,0.10); }
+.lnn-tb { border: 1px solid rgba(128,128,128,0.25); background: transparent; color: inherit; border-radius: 5px; padding: 3px 8px; cursor: pointer; font-size: 12px; font-family: inherit; min-width: 26px; }
+.lnn-tb:hover { background: rgba(128,128,128,0.12); }
+.lnn-tb-on { background: rgba(128,128,128,0.18); }
+.lnn-note-item { padding: 6px 8px; cursor: pointer; border-radius: 6px; }
+.lnn-note-item:hover { background: rgba(128,128,128,0.08); }
+.lnn-help { font-size: 12px; opacity: 0.85; line-height: 1.7; padding: 6px 8px; border-radius: 6px; background: rgba(128,128,128,0.08); white-space: pre-wrap; }
 `
 
     const border = '1px solid rgba(128,128,128,0.22)'
+
+    const TOOLBAR = [
+      { key: 'bold', label: 'B', title: '加粗', prefix: '**', suffix: '**', ph: '加粗文字', style: { fontWeight: 700 } },
+      { key: 'italic', label: 'I', title: '斜体', prefix: '*', suffix: '*', ph: '斜体文字', style: { fontStyle: 'italic' } },
+      { key: 'strike', label: 'S', title: '删除线', prefix: '~~', suffix: '~~', ph: '删除文字', style: { textDecoration: 'line-through' } },
+      { key: 'h2', label: 'H2', title: '二级标题', prefix: '## ', suffix: '', ph: '标题' },
+      { key: 'h3', label: 'H3', title: '三级标题', prefix: '### ', suffix: '', ph: '标题' },
+      { key: 'code', label: '`x', title: '行内代码', prefix: '`', suffix: '`', ph: '代码' },
+      { key: 'pre', label: '{ }', title: '代码块', prefix: '```\n', suffix: '\n```', ph: '代码' },
+      { key: 'ul', label: '•', title: '无序列表', prefix: '- ', suffix: '', ph: '列表项' },
+      { key: 'ol', label: '1.', title: '有序列表', prefix: '1. ', suffix: '', ph: '列表项' },
+      { key: 'quote', label: '❝', title: '引用', prefix: '> ', suffix: '', ph: '引用' },
+      { key: 'link', label: '链', title: '链接', prefix: '[', suffix: '](url)', ph: '链接文字' },
+      { key: 'img', label: '图', title: '图片', prefix: '![', suffix: '](url)', ph: '图片说明' },
+    ]
+
+    const HELP_TEXT = '# 标题1     ## 标题2     ### 标题3\n**加粗**     *斜体*     ~~删除线~~\n`行内代码`\n- 无序列表      1. 有序列表\n> 引用\n[链接文字](网址)     ![图片说明](图片地址)'
 
     function buildTree(notebooks) {
       const root = { name: '', path: '', noteCount: 0, children: new Map() }
@@ -196,6 +219,28 @@ window.__ModuleLoader__.load({
         setExpanded(prev => { const next = new Set(prev); if (next.has(p)) next.delete(p); else next.add(p); return next })
       }, [])
 
+      const [editView, setEditView] = useState('edit')
+      const [showHelp, setShowHelp] = useState(false)
+      const bodyRef = useRef(null)
+
+      const applyFormat = useCallback((item) => {
+        if (!draft) return
+        const ta = bodyRef.current
+        const body = draft.body || ''
+        const start = ta && ta.selectionStart != null ? ta.selectionStart : body.length
+        const end = ta && ta.selectionEnd != null ? ta.selectionEnd : body.length
+        const selected = body.slice(start, end) || item.ph
+        const next = body.slice(0, start) + item.prefix + selected + item.suffix + body.slice(end)
+        setDraft({ ...draft, body: next })
+        requestAnimationFrame(() => {
+          if (ta) {
+            ta.focus()
+            const pos = start + item.prefix.length + selected.length + item.suffix.length
+            ta.setSelectionRange(pos, pos)
+          }
+        })
+      }, [draft])
+
       const loadNotebooks = useCallback(async (keepSel) => {
         try {
           const nbs = await getJSON('/api/notes/notebooks')
@@ -238,12 +283,14 @@ window.__ModuleLoader__.load({
       const startNew = useCallback(() => {
         setDraft({ path: null, title: '', body: '', notebook: notebook || '' })
         setMode('edit')
+        setEditView('edit')
         setError('')
       }, [notebook])
 
       const startEdit = useCallback(() => {
         setDraft({ path: note.path, title: note.title, body: note.body, notebook: null })
         setMode('edit')
+        setEditView('edit')
         setError('')
       }, [note])
 
@@ -305,6 +352,23 @@ window.__ModuleLoader__.load({
 
       let content
       if (mode === 'edit' && draft) {
+        const toolbar = h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 3 } },
+          ...TOOLBAR.map(item => h('button', {
+            key: item.key, title: item.title, type: 'button', className: 'lnn-tb',
+            onClick: () => applyFormat(item),
+          }, h('span', { style: item.style }, item.label))),
+        )
+        const bodyArea = editView === 'preview'
+          ? h('div', {
+              className: 'lnn-note',
+              style: { flex: 1, minHeight: 200, overflow: 'auto', padding: '6px 8px', border: '1px solid rgba(128,128,128,0.25)', borderRadius: 6 },
+              dangerouslySetInnerHTML: { __html: mdToHtml(draft.body) },
+            })
+          : h('textarea', {
+              ref: bodyRef, className: 'lnn-input', value: draft.body, placeholder: '正文（Markdown）',
+              onChange: e => setDraft({ ...draft, body: e.target.value }),
+              style: { flex: 1, minHeight: 200, resize: 'vertical', lineHeight: 1.5, fontFamily: 'inherit' },
+            })
         content = h('div', { style: { display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, gap: 6 } },
           h('input', {
             className: 'lnn-input', value: draft.title, placeholder: '标题',
@@ -317,11 +381,14 @@ window.__ModuleLoader__.load({
             h('option', { value: '' }, '选择笔记本'),
             ...notebooks.map(nb => h('option', { value: nb.path }, nb.path)),
           ) : null,
-          h('textarea', {
-            className: 'lnn-input', value: draft.body, placeholder: '正文（Markdown）',
-            onChange: e => setDraft({ ...draft, body: e.target.value }),
-            style: { flex: 1, minHeight: 200, resize: 'vertical', lineHeight: 1.5, fontFamily: 'inherit' },
-          }),
+          toolbar,
+          h('div', { style: { display: 'flex', alignItems: 'center', gap: 6 } },
+            h('button', { className: 'lnn-tb' + (editView === 'edit' ? ' lnn-tb-on' : ''), onClick: () => setEditView('edit'), type: 'button' }, '编辑'),
+            h('button', { className: 'lnn-tb' + (editView === 'preview' ? ' lnn-tb-on' : ''), onClick: () => setEditView('preview'), type: 'button' }, '预览'),
+            h('button', { className: 'lnn-tb', onClick: () => setShowHelp(v => !v), type: 'button', style: { marginLeft: 'auto' } }, showHelp ? '收起语法' : '语法提示'),
+          ),
+          showHelp ? h('div', { className: 'lnn-help' }, HELP_TEXT) : null,
+          bodyArea,
           h('div', { style: { display: 'flex', gap: 8 } },
             h('button', { className: 'lnn-btn', onClick: save, disabled: !draft.title || loading || (draft.path === null && !draft.notebook) }, '保存'),
             h('button', { className: 'lnn-btn', onClick: () => { setMode(note ? 'view' : 'list') } }, '取消'),
@@ -347,8 +414,7 @@ window.__ModuleLoader__.load({
         )
       } else {
         const rows = notes.map(n => h('div', {
-          key: n.path, onClick: () => openNote(n.path),
-          style: { padding: '6px 8px', cursor: 'pointer', borderRadius: 6, borderBottom: border, fontSize: 13 },
+          key: n.path, onClick: () => openNote(n.path), className: 'lnn-note-item',
         },
           h('div', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, n.title),
           h('div', { style: { fontSize: 11, opacity: 0.6, marginTop: 2 } }, n.updated || ''),
