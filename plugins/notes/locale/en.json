@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Notes",
+    "description": "A local Markdown note library (notebook folders with YAML front-matter) with a sidebar panel and Agent tools to browse, read, search, create, and edit notes."
+  }
+}

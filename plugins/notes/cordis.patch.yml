@@ -1,0 +1,4 @@
+# 笔记目录默认 ~/Documents/Notes；改成你的笔记目录（如云盘同步目录）后重新安装。
+- insert:
+    - id: notes
+      name: '@local/notes'

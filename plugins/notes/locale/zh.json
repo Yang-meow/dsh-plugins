@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "笔记",
+    "description": "本地 Markdown 笔记库（笔记本文件夹 + YAML 元数据），提供侧栏面板与 Agent 工具，可浏览、阅读、搜索、新建与编辑笔记。"
+  }
+}
